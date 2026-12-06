@@ -1,9 +1,12 @@
+import asyncio
+import hashlib
 import random
 import re
+import tempfile
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -14,7 +17,8 @@ from .auth import validate_init_data
 
 WEBAPP_DIR = Path(__file__).resolve().parent.parent / "webapp"
 rng = random.SystemRandom()
-_img_cache: dict[str, bytes] = {}
+MEDIA_DIR = Path(tempfile.gettempdir()) / "adcache"
+_locks: dict[str, asyncio.Lock] = {}
 
 
 class WithdrawIn(BaseModel):
@@ -45,16 +49,26 @@ def create_app(bot, bot_username: str) -> FastAPI:
     async def index():
         return FileResponse(WEBAPP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
-    @app.get("/ad-image/{aid}")
-    async def ad_image(aid: int):
+    @app.get("/ad-media/{aid}")
+    async def ad_media(aid: int):
         ad = await db.get_ad(aid)
         if not ad or not ad["photo_id"]:
             raise HTTPException(404)
-        if ad["photo_id"] not in _img_cache:
-            f = await bot.get_file(ad["photo_id"])
-            _img_cache[ad["photo_id"]] = (await bot.download_file(f.file_path)).read()
-        return Response(_img_cache[ad["photo_id"]], media_type="image/jpeg",
-                        headers={"Cache-Control": "public, max-age=86400"})
+        video = ad["media_type"] == "video"
+        MEDIA_DIR.mkdir(exist_ok=True)
+        path = MEDIA_DIR / (hashlib.sha1(ad["photo_id"].encode()).hexdigest() + (".mp4" if video else ".jpg"))
+        if not path.exists():
+            async with _locks.setdefault(path.name, asyncio.Lock()):
+                if not path.exists():
+                    try:
+                        f = await bot.get_file(ad["photo_id"])
+                        tmp = path.with_suffix(".part")
+                        await bot.download_file(f.file_path, destination=tmp)
+                        tmp.replace(path)
+                    except Exception:
+                        raise HTTPException(502, "Media yuklanmadi")
+        return FileResponse(path, media_type="video/mp4" if video else "image/jpeg",
+                            headers={"Cache-Control": "public, max-age=86400"})
 
     # ---------- profil ----------
     @app.get("/api/me")
@@ -144,7 +158,8 @@ def create_app(bot, bot_username: str) -> FastAPI:
                     u["id"], today, ad["id"], ad["reward"], ad["seconds"])
                 return {"id": vid, "kind": "own", "ad": {
                     "title": ad["title"], "body": ad["body"], "link": ad["link"], "reward": ad["reward"],
-                    "seconds": ad["seconds"], "image": f"/ad-image/{ad['id']}" if ad["photo_id"] else None}}
+                    "seconds": ad["seconds"], "media_type": ad["media_type"],
+                    "media_url": f"/ad-media/{ad['id']}" if ad["photo_id"] else None}}
             if config.ADSGRAM_BLOCK_ID:
                 vid = await c.fetchval(
                     "INSERT INTO ad_views(user_id, day, reward, min_seconds) VALUES($1,$2,$3,$4) RETURNING id",

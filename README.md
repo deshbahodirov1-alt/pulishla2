@@ -13,7 +13,7 @@ Python (aiogram 3 + FastAPI) · PostgreSQL · HTML/CSS/JS mini app. Bot va mini 
 ## Admin buyruqlari
 `/admin` — panel:
 - majburiy kanal / vazifa kanali (so’m mukofot bilan) qo’shish, kanallar ro’yxati va o’chirish
-- **📺 Reklama qo’shish**: sarlavha, matn, rasm, havola, mukofot (so’m) va ko’rsatish vaqti. **📺 Reklamalar** — ro’yxat va o’chirish
+- **📺 Reklama qo’shish**: sarlavha, matn, **rasm yoki video** (mp4, 20 MB gacha), havola, mukofot (so’m) va ko’rsatish vaqti. **📺 Reklamalar** — ro’yxat va o’chirish
 - **💸 Yechish so’rovlari**: yangi so’rov adminlarga avtomatik keladi, **✅ To’landi** yoki **❌ Rad etish** tugmalari bilan. Rad etilsa pul foydalanuvchi balansiga qaytadi
 - statistika, hammaga xabar yuborish
 Bot kanalda **admin** bo’lishi shart, aks holda obunani tekshira olmaydi.

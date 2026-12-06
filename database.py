@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS ads (
 ALTER TABLE ad_views ADD COLUMN IF NOT EXISTS ad_id INT;
 ALTER TABLE ad_views ADD COLUMN IF NOT EXISTS reward INT;
 ALTER TABLE ad_views ADD COLUMN IF NOT EXISTS min_seconds INT;
+ALTER TABLE ads ADD COLUMN IF NOT EXISTS media_type TEXT NOT NULL DEFAULT 'photo';
 
 CREATE TABLE IF NOT EXISTS withdrawals (
     id SERIAL PRIMARY KEY,
@@ -182,11 +183,11 @@ async def registered_ids():
 
 
 # ---------- reklamalar ----------
-async def add_ad(title, body, photo_id, link, reward, seconds):
+async def add_ad(title, body, photo_id, link, reward, seconds, media_type="photo"):
     async with pool.acquire() as c:
         return await c.fetchval(
-            "INSERT INTO ads(title,body,photo_id,link,reward,seconds) VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
-            title, body, photo_id, link, reward, seconds)
+            "INSERT INTO ads(title,body,photo_id,link,reward,seconds,media_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id",
+            title, body, photo_id, link, reward, seconds, media_type)
 
 
 async def list_ads():

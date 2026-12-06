@@ -199,17 +199,25 @@ async def ad_title(m: Message, state: FSMContext):
 async def ad_body(m: Message, state: FSMContext):
     await state.update_data(body=None if _skip(m) else (m.text or "")[:500])
     await state.set_state(AddAd.photo)
-    await m.answer("<b>Rasm</b> yuboring (yoki /skip).")
+    await m.answer("<b>Rasm yoki video</b> yuboring (yoki /skip).\n\n🎬 Video: mp4, <b>20 MB gacha</b>, qisqa (5–20 soniya) bo’lsin.")
+
+
+MAX_VIDEO = 20 * 1024 * 1024  # Telegram bot fayl yuklab olish chegarasi
 
 
 @router.message(AddAd.photo)
 async def ad_photo(m: Message, state: FSMContext):
+    video = m.video or m.animation
     if m.photo:
-        await state.update_data(photo_id=m.photo[-1].file_id)
+        await state.update_data(photo_id=m.photo[-1].file_id, media_type="photo", dur=None)
+    elif video:
+        if (video.file_size or 0) > MAX_VIDEO:
+            return await m.answer("❌ Video 20 MB dan katta. Uni siqib (qisqartirib) qayta yuboring.")
+        await state.update_data(photo_id=video.file_id, media_type="video", dur=video.duration)
     elif _skip(m):
-        await state.update_data(photo_id=None)
+        await state.update_data(photo_id=None, media_type="photo", dur=None)
     else:
-        return await m.answer("Rasm yuboring yoki /skip.")
+        return await m.answer("Rasm yoki video yuboring, yoki /skip.")
     await state.set_state(AddAd.link)
     await m.answer("<b>Havola</b> yuboring (https://... yoki t.me/...), yoki /skip.")
 
@@ -234,7 +242,9 @@ async def ad_reward(m: Message, state: FSMContext):
         return await m.answer("Faqat son yuboring.")
     await state.update_data(reward=int(m.text))
     await state.set_state(AddAd.seconds)
-    await m.answer("Reklama necha <b>soniya</b> ko’rsatilsin? (5 dan 60 gacha)")
+    d = await state.get_data()
+    hint = f" Video davomiyligi: {d['dur']} soniya." if d.get("dur") else ""
+    await m.answer(f"Reklama necha <b>soniya</b> ko’rsatilsin? (5 dan 60 gacha).{hint}")
 
 
 @router.message(AddAd.seconds)
@@ -243,7 +253,8 @@ async def ad_seconds(m: Message, state: FSMContext):
         return await m.answer("Faqat son yuboring.")
     d = await state.get_data()
     sec = max(5, min(60, int(m.text)))
-    aid = await db.add_ad(d["title"], d.get("body"), d.get("photo_id"), d.get("link"), d["reward"], sec)
+    aid = await db.add_ad(d["title"], d.get("body"), d.get("photo_id"), d.get("link"), d["reward"], sec,
+                           d.get("media_type", "photo"))
     await state.clear()
     await m.answer(f"✅ Reklama #{aid} qo’shildi: <b>{html.escape(d['title'])}</b> "
                    f"(+{services.money(d['reward'])} so’m, {sec} soniya)", reply_markup=menu())
@@ -257,7 +268,8 @@ async def ads_list(cq: CallbackQuery):
         return await cq.answer()
     lines, rows = [], []
     for a in ads:
-        lines.append(f"• #{a['id']} <b>{html.escape(a['title'])}</b> — +{services.money(a['reward'])} so’m, {a['seconds']} s")
+        icon = "🎬" if a["media_type"] == "video" else ("🖼" if a["photo_id"] else "📝")
+        lines.append(f"• {icon} #{a['id']} <b>{html.escape(a['title'])}</b> — +{services.money(a['reward'])} so’m, {a['seconds']} s")
         rows.append([InlineKeyboardButton(text=f"🗑 #{a['id']} {a['title'][:30]}", callback_data=f"adm:delad:{a['id']}")])
     await cq.message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
     await cq.answer()

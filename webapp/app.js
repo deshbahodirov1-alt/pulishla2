@@ -171,13 +171,16 @@ function renderTasks() {
 
 let adTimer = null;
 
-function closeAd() { clearInterval(adTimer); $("#adModal").classList.remove("show"); load(); }
+function stopVideo() { const v = $("#adVideo"); v.pause(); v.removeAttribute("src"); v.load(); }
+function closeAd() { clearInterval(adTimer); stopVideo(); $("#adModal").classList.remove("show"); load(); }
 $("#adClose").onclick = closeAd;
 
 function showOwnAd(r) {
   const ad = r.ad;
-  const img = $("#adImg");
-  img.hidden = !ad.image; if (ad.image) img.src = ad.image;
+  const img = $("#adImg"), vid = $("#adVideo");
+  img.hidden = vid.hidden = true;
+  if (ad.media_url && ad.media_type === "video") { vid.src = ad.media_url; vid.hidden = false; vid.play().catch(() => {}); }
+  else if (ad.media_url) { img.src = ad.media_url; img.hidden = false; }
   $("#adTitle").textContent = ad.title; $("#adBody").textContent = ad.body || "";
   const lk = $("#adLink"); lk.hidden = !ad.link;
   lk.onclick = () => (tg?.openLink ? tg.openLink(ad.link) : window.open(ad.link, "_blank"));
@@ -192,7 +195,7 @@ function showOwnAd(r) {
   }, 200);
   claim.onclick = async () => {
     claim.disabled = true;
-    try { await finishAd(r.id); $("#adModal").classList.remove("show"); }
+    try { await finishAd(r.id); stopVideo(); $("#adModal").classList.remove("show"); }
     catch (e) { toast(e.message); haptic("error"); claim.disabled = false; }
   };
 }
