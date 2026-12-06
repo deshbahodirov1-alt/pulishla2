@@ -17,13 +17,14 @@ TIMEZONE = os.getenv("TIMEZONE", "Asia/Tashkent")
 _domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
 WEBAPP_URL = (os.getenv("WEBAPP_URL") or (f"https://{_domain}" if _domain else "")).rstrip("/")
 
-WHEEL_PRIZES = _ints("WHEEL_PRIZES", "10,50,20,100,5,200,15,500")
+WHEEL_PRIZES = _ints("WHEEL_PRIZES", "100,500,200,1000,50,2000,150,5000")
 WHEEL_WEIGHTS = _ints("WHEEL_WEIGHTS", "30,10,25,5,35,2,28,1")
 if len(WHEEL_WEIGHTS) != len(WHEEL_PRIZES):
     WHEEL_WEIGHTS = [1] * len(WHEEL_PRIZES)
 
-REFERRAL_BONUS = int(os.getenv("REFERRAL_BONUS", "100"))
-AD_REWARD = int(os.getenv("AD_REWARD", "20"))
+REFERRAL_BONUS = int(os.getenv("REFERRAL_BONUS", "1000"))
+AD_REWARD = int(os.getenv("AD_REWARD", "100"))
 AD_DAILY_LIMIT = int(os.getenv("AD_DAILY_LIMIT", "5"))
 AD_MIN_SECONDS = int(os.getenv("AD_MIN_SECONDS", "12"))
 ADSGRAM_BLOCK_ID = os.getenv("ADSGRAM_BLOCK_ID", "")
+MIN_WITHDRAW = int(os.getenv("MIN_WITHDRAW", "25000"))

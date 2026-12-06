@@ -24,7 +24,7 @@ async def proceed(msg: Message, bot: Bot, uid: int):
     if ref:
         try:
             await bot.send_message(ref, f"🎉 Siz taklif qilgan do’st ro’yxatdan o’tdi! "
-                                        f"Hisobingizga <b>+{config.REFERRAL_BONUS}</b> ball qo’shildi.")
+                                        f"Hisobingizga <b>+{services.money(config.REFERRAL_BONUS)}</b> so’m qo’shildi.")
         except Exception:
             pass
     markup = kb.app_kb()
@@ -44,7 +44,7 @@ async def cmd_start(m: Message, command: CommandObject, bot: Bot):
     user = await db.get_user(m.from_user.id)
     name = html.escape(m.from_user.first_name or "do’st")
     await m.answer(f"👋 Assalomu alaykum, <b>{name}</b>!\n\nBu yerda har kuni omad g’ildiragini aylantirib "
-                   f"va vazifalarni bajarib ball yig’ishingiz mumkin.")
+                   f"va vazifalarni bajarib pul ishlashingiz mumkin.")
     if not user["phone"]:
         await m.answer("Davom etish uchun pastdagi tugma orqali telefon raqamingizni yuboring 👇",
                        reply_markup=kb.contact_kb())

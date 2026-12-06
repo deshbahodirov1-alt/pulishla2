@@ -83,3 +83,12 @@ main{position:fixed;top:calc(var(--nav) + env(safe-area-inset-top));
 
 button:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.wheel{transition-duration:.01s}}
+
+.adimg{width:100%;max-height:180px;object-fit:cover;border-radius:12px}
+.card b#adTitle{font:700 18px Unbounded,sans-serif}
+.badge{font-weight:800;font-size:12px;padding:5px 10px;border-radius:99px;border:1.5px solid var(--line);white-space:nowrap}
+.badge.paid{color:var(--mint);border-color:var(--mint)}
+.badge.pending{color:var(--gold);border-color:var(--gold)}
+.badge.rejected{color:var(--coral);border-color:var(--coral)}
+.tabbar button{font-size:11px}
+.stats b{font-size:18px}

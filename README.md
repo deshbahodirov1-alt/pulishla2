@@ -8,9 +8,14 @@ Python (aiogram 3 + FastAPI) · PostgreSQL · HTML/CSS/JS mini app. Bot va mini 
 3. Obuna bo’lsa → bot mini ilovaga tugma yuboradi
 4. Mini app: tepada navbar (ism, balans), o’rtada g’ildirak (kuniga 1 marta), pastda footer (G’ildirak / Vazifalar / Do’stlar)
 5. Kunlik vazifalar: reklama ko’rish, do’st taklif qilish, kanalga obuna bo’lish
+6. **Hamyon** bo’limi: balans so’mda, minimal yechish **25 000 so’m** (`MIN_WITHDRAW`), kartaga yechish so’rovi
 
 ## Admin buyruqlari
-`/admin` — panel: majburiy kanal qo’shish, vazifa kanali qo’shish (ball bilan), kanallar ro’yxati/o’chirish, statistika, hammaga xabar yuborish.
+`/admin` — panel:
+- majburiy kanal / vazifa kanali (so’m mukofot bilan) qo’shish, kanallar ro’yxati va o’chirish
+- **📺 Reklama qo’shish**: sarlavha, matn, rasm, havola, mukofot (so’m) va ko’rsatish vaqti. **📺 Reklamalar** — ro’yxat va o’chirish
+- **💸 Yechish so’rovlari**: yangi so’rov adminlarga avtomatik keladi, **✅ To’landi** yoki **❌ Rad etish** tugmalari bilan. Rad etilsa pul foydalanuvchi balansiga qaytadi
+- statistika, hammaga xabar yuborish
 Bot kanalda **admin** bo’lishi shart, aks holda obunani tekshira olmaydi.
 
 ## Railway’ga joylash
@@ -32,11 +37,16 @@ python main.py
 Mini app faqat **https** manzilda ochiladi (Telegram talabi). Lokal test uchun ngrok/cloudflared ishlating va `WEBAPP_URL` ga yozing.
 
 ## Reklama
-`ADSGRAM_BLOCK_ID` bo’sh bo’lsa — test reklama (taymer) ko’rsatiladi. Haqiqiy reklama uchun [adsgram.ai](https://adsgram.ai)
-da bot qo’shib, Block ID ni Variables’ga yozing. Server har bir reklama uchun minimal vaqtni (`AD_MIN_SECONDS`) va kunlik limitni tekshiradi.
+Avval admin qo’shgan reklamalar ko’rsatiladi (har foydalanuvchi har reklamani kuniga 1 marta ko’radi). Admin reklamasi qolmasa va
+`ADSGRAM_BLOCK_ID` berilgan bo’lsa, Adsgram reklamasi ishlaydi ([adsgram.ai](https://adsgram.ai)). Ikkalasi ham bo’lmasa, "Reklama yo’q" ko’rsatiladi.
+Server minimal vaqtni va kunlik limitni (`AD_DAILY_LIMIT`) tekshiradi.
+
+## Pul yechish
+Foydalanuvchi Hamyon bo’limida summa va karta raqamini (16 raqam) kiritadi. Summa balansdan darhol ushlab qolinadi, adminlarga so’rov keladi.
+Bir vaqtda faqat bitta kutilayotgan so’rov bo’lishi mumkin. To’lovni **admin kartaga o’zi o’tkazadi**, so’ng botda **✅ To’landi** ni bosadi.
 
 ## Sozlamalar
-G’ildirak sovrinlari/ehtimollari (`WHEEL_PRIZES`, `WHEEL_WEIGHTS`), taklif bonusi, reklama mukofoti va limiti — hammasi env orqali.
+G’ildirak sovrinlari/ehtimollari (`WHEEL_PRIZES`, `WHEEL_WEIGHTS`, so’mda), taklif bonusi, reklama mukofoti va limiti, minimal yechish — hammasi env orqali.
 Kun yangilanishi `TIMEZONE` (standart: Asia/Tashkent) bo’yicha yarim tunda.
 
 ## Tuzilma

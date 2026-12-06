@@ -53,6 +53,33 @@ CREATE TABLE IF NOT EXISTS transactions (
     reason TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS ads (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL,
+    body TEXT,
+    photo_id TEXT,
+    link TEXT,
+    reward INT NOT NULL DEFAULT 100,
+    seconds INT NOT NULL DEFAULT 10,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE ad_views ADD COLUMN IF NOT EXISTS ad_id INT;
+ALTER TABLE ad_views ADD COLUMN IF NOT EXISTS reward INT;
+ALTER TABLE ad_views ADD COLUMN IF NOT EXISTS min_seconds INT;
+
+CREATE TABLE IF NOT EXISTS withdrawals (
+    id SERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    amount BIGINT NOT NULL,
+    card TEXT NOT NULL,
+    holder TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',  -- pending | paid | rejected
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    processed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS withdrawals_user ON withdrawals(user_id, status);
 """
 
 
@@ -152,3 +179,62 @@ async def stats():
 async def registered_ids():
     async with pool.acquire() as c:
         return [r["id"] for r in await c.fetch("SELECT id FROM users WHERE registered")]
+
+
+# ---------- reklamalar ----------
+async def add_ad(title, body, photo_id, link, reward, seconds):
+    async with pool.acquire() as c:
+        return await c.fetchval(
+            "INSERT INTO ads(title,body,photo_id,link,reward,seconds) VALUES($1,$2,$3,$4,$5,$6) RETURNING id",
+            title, body, photo_id, link, reward, seconds)
+
+
+async def list_ads():
+    async with pool.acquire() as c:
+        return await c.fetch("SELECT * FROM ads ORDER BY id")
+
+
+async def get_ad(aid):
+    async with pool.acquire() as c:
+        return await c.fetchrow("SELECT * FROM ads WHERE id=$1", aid)
+
+
+async def delete_ad(aid):
+    async with pool.acquire() as c:
+        await c.execute("DELETE FROM ads WHERE id=$1", aid)
+
+
+async def pick_ad(c, uid, today):
+    """Foydalanuvchi bugun hali ko'rmagan tasodifiy faol reklama."""
+    return await c.fetchrow(
+        "SELECT * FROM ads WHERE active AND id NOT IN ("
+        "SELECT ad_id FROM ad_views WHERE user_id=$1 AND claimed AND day=$2 AND ad_id IS NOT NULL) "
+        "ORDER BY random() LIMIT 1", uid, today)
+
+
+# ---------- pul yechish ----------
+_WD_SQL = ("SELECT w.*, u.first_name, u.username, u.phone FROM withdrawals w "
+           "JOIN users u ON u.id=w.user_id ")
+
+
+async def withdrawal_info(wid):
+    async with pool.acquire() as c:
+        return await c.fetchrow(_WD_SQL + "WHERE w.id=$1", wid)
+
+
+async def pending_withdrawals():
+    async with pool.acquire() as c:
+        return await c.fetch(_WD_SQL + "WHERE w.status='pending' ORDER BY w.id")
+
+
+async def process_withdrawal(wid, ok: bool):
+    """So'rovni to'langan/rad etilgan qiladi. Rad etilsa pul qaytariladi. Allaqachon ko'rilgan bo'lsa None."""
+    async with pool.acquire() as c, c.transaction():
+        w = await c.fetchrow("SELECT * FROM withdrawals WHERE id=$1 FOR UPDATE", wid)
+        if not w or w["status"] != "pending":
+            return None
+        await c.execute("UPDATE withdrawals SET status=$2, processed_at=now() WHERE id=$1",
+                        wid, "paid" if ok else "rejected")
+        if not ok:
+            await add_balance(c, w["user_id"], w["amount"], "withdraw_refund")
+        return w

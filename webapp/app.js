@@ -11,8 +11,10 @@ if (tg) {
   try { tg.setHeaderColor("#0A2A2B"); tg.setBackgroundColor("#0F3D3E"); } catch (e) {}
 }
 
-async function api(path, method = "GET") {
-  const r = await fetch("/api" + path, { method, headers: { "X-Init-Data": tg?.initData || "" } });
+async function api(path, method = "GET", body) {
+  const headers = { "X-Init-Data": tg?.initData || "" };
+  if (body) headers["Content-Type"] = "application/json";
+  const r = await fetch("/api" + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.detail || "Xatolik yuz berdi");
   return d;
@@ -98,7 +100,7 @@ $("#spinBtn").onclick = async () => {
     setTimeout(() => {
       spinning = false;
       S.user.balance = r.balance; S.wheel.can_spin = false; S.wheel.reset_in = 86400;
-      renderHeader(); showModal(`+${r.amount}`, "ball hisobingizga qo’shildi"); haptic();
+      renderHeader(); showModal(`+${r.amount}`, "so’m hisobingizga qo’shildi"); haptic();
       load();
     }, 5400);
   } catch (e) {
@@ -111,6 +113,7 @@ function renderHeader() {
   $("#uname").textContent = S.user.name || "Foydalanuvchi";
   $("#avatar").textContent = (S.user.name || "?").trim().charAt(0).toUpperCase();
   $("#balance").textContent = fmt(S.user.balance);
+  if (S.withdraw) renderWallet();
 }
 
 // ---------- vazifalar ----------
@@ -124,8 +127,8 @@ function renderTasks() {
   list.insertAdjacentHTML("beforeend", `
     <div class="item ${left <= 0 ? "done" : ""}">
       <div class="txt"><b>Reklama ko’rish</b><small>${ad.watched}/${ad.limit} bugun</small></div>
-      <span class="reward">+${ad.reward}</span>
-      <button id="adBtn" ${left <= 0 ? "disabled" : ""}>${left <= 0 ? "Limit tugadi" : "Ko’rish"}</button>
+      <span class="reward">+${fmt(ad.reward)}</span>
+      <button id="adBtn" ${left <= 0 || !ad.available ? "disabled" : ""}>${left <= 0 ? "Limit tugadi" : !ad.available ? "Reklama yo’q" : "Ko’rish"}</button>
     </div>`);
   $("#adBtn").onclick = watchAd;
 
@@ -133,7 +136,7 @@ function renderTasks() {
   list.insertAdjacentHTML("beforeend", `
     <div class="item">
       <div class="txt"><b>Do’st taklif qilish</b><small>Har bir do’st uchun</small></div>
-      <span class="reward">+${S.referral.bonus}</span>
+      <span class="reward">+${fmt(S.referral.bonus)}</span>
       <button id="invBtn">Taklif</button>
     </div>`);
   $("#invBtn").onclick = () => goTab("friends");
@@ -145,7 +148,7 @@ function renderTasks() {
     const el = document.createElement("div");
     el.className = "item" + (t.done ? " done" : "");
     el.innerHTML = `<div class="txt"><b>${esc(t.title)}</b><small>Kanalga obuna bo’ling</small></div>
-      <span class="reward">+${t.reward}</span>
+      <span class="reward">+${fmt(t.reward)}</span>
       <button>${t.done ? "Bajarildi" : opened.has(t.id) ? "Tekshirish" : "Obuna"}</button>`;
     const btn = el.querySelector("button");
     btn.disabled = t.done;
@@ -159,56 +162,114 @@ function renderTasks() {
       try {
         const r = await api(`/task/${t.id}/claim`, "POST");
         S.user.balance = r.balance; renderHeader();
-        showModal(`+${r.amount}`, "vazifa uchun ball olindi"); haptic(); load();
+        showModal(`+${r.amount}`, "so’m vazifa uchun qo’shildi"); haptic(); load();
       } catch (e) { toast(e.message); haptic("error"); btn.disabled = false; }
     };
     list.appendChild(el);
   });
 }
 
-function fakeAd(seconds) {
-  return new Promise((res) => {
-    const modal = $("#adModal"), bar = $("#adBar"), t0 = Date.now();
-    modal.classList.add("show"); bar.style.width = "0";
-    const iv = setInterval(() => {
-      const p = Math.min(1, (Date.now() - t0) / (seconds * 1000));
-      bar.style.width = p * 100 + "%";
-      if (p >= 1) { clearInterval(iv); modal.classList.remove("show"); res(); }
-    }, 100);
-  });
+let adTimer = null;
+
+function closeAd() { clearInterval(adTimer); $("#adModal").classList.remove("show"); load(); }
+$("#adClose").onclick = closeAd;
+
+function showOwnAd(r) {
+  const ad = r.ad;
+  const img = $("#adImg");
+  img.hidden = !ad.image; if (ad.image) img.src = ad.image;
+  $("#adTitle").textContent = ad.title; $("#adBody").textContent = ad.body || "";
+  const lk = $("#adLink"); lk.hidden = !ad.link;
+  lk.onclick = () => (tg?.openLink ? tg.openLink(ad.link) : window.open(ad.link, "_blank"));
+  const claim = $("#adClaim"), bar = $("#adBar"), t0 = Date.now();
+  claim.disabled = true; bar.style.width = "0"; $("#adModal").classList.add("show");
+  clearInterval(adTimer);
+  adTimer = setInterval(() => {
+    const left = Math.max(0, ad.seconds - (Date.now() - t0) / 1000);
+    bar.style.width = (100 - (left / ad.seconds) * 100) + "%";
+    claim.textContent = left > 0 ? `Kuting… ${Math.ceil(left)}` : `+${fmt(ad.reward)} so’m olish`;
+    if (left <= 0) { clearInterval(adTimer); claim.disabled = false; }
+  }, 200);
+  claim.onclick = async () => {
+    claim.disabled = true;
+    try { await finishAd(r.id); $("#adModal").classList.remove("show"); }
+    catch (e) { toast(e.message); haptic("error"); claim.disabled = false; }
+  };
+}
+
+async function finishAd(id) {
+  const r = await api(`/ad/claim?id=${id}`, "POST");
+  S.user.balance = r.balance; renderHeader();
+  showModal(`+${fmt(r.amount)}`, "so’m reklama uchun qo’shildi"); haptic(); load();
 }
 
 async function watchAd() {
   const btn = $("#adBtn"); btn.disabled = true;
   try {
-    const { id } = await api("/ad/start", "POST");
-    if (S.ad.adsgram_block_id && window.Adsgram) {
+    const r = await api("/ad/start", "POST");
+    if (r.kind === "adsgram") {
+      if (!window.Adsgram) throw new Error("Reklama yuklanmadi, qayta urinib ko’ring");
       try { await window.Adsgram.init({ blockId: S.ad.adsgram_block_id }).show(); }
       catch (e) { toast("Reklama oxirigacha ko’rilmadi"); btn.disabled = false; return; }
+      await new Promise((res) => setTimeout(res, 300));
+      await finishAd(r.id);
     } else {
-      await fakeAd(S.ad.seconds);   // Adsgram ulanmagan bo'lsa — test rejimi
+      showOwnAd(r);
     }
-    // reklama tugagach serverda minimal vaqt o'tganini kutamiz
-    await new Promise((r) => setTimeout(r, 300));
-    const r = await api(`/ad/claim?id=${id}`, "POST");
-    S.user.balance = r.balance; renderHeader();
-    showModal(`+${r.amount}`, "reklama uchun ball olindi"); haptic(); load();
   } catch (e) { toast(e.message); haptic("error"); btn.disabled = false; }
 }
+
+// ---------- hamyon ----------
+const STATUS = { pending: "Kutilmoqda", paid: "To’langan", rejected: "Rad etilgan" };
+
+function renderWallet() {
+  const w = S.withdraw, bal = S.user.balance;
+  $("#wBal").textContent = fmt(bal); $("#wMin").textContent = fmt(w.min);
+  $("#wBar").style.width = Math.min(100, (bal / w.min) * 100) + "%";
+  const can = bal >= w.min && !w.pending;
+  $("#wNote").textContent = w.pending ? "Oldingi so’rovingiz ko’rib chiqilmoqda"
+    : bal < w.min ? `Yechish uchun yana ${fmt(w.min - bal)} so’m kerak` : "Pul yechish mumkin";
+  $("#wBtn").disabled = !can;
+  if (can && !$("#wAmount").value) $("#wAmount").value = bal;
+  const h = $("#wHist");
+  h.innerHTML = w.history.length ? "" : `<div class="empty">Hali so’rovlar yo’q</div>`;
+  w.history.forEach((x) => h.insertAdjacentHTML("beforeend", `
+    <div class="item"><div class="txt"><b>${fmt(x.amount)} so’m</b><small>${new Date(x.created_at).toLocaleDateString("ru-RU")}</small></div>
+    <span class="badge ${x.status}">${STATUS[x.status] || x.status}</span></div>`));
+}
+
+$("#wCard").oninput = (e) => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
+};
+$("#wBtn").onclick = async () => {
+  const amount = parseInt($("#wAmount").value, 10);
+  if (!amount) return toast("Summani kiriting");
+  const okAsk = await new Promise((res) => {
+    const msg = `${fmt(amount)} so’m yechib olinsinmi?`;
+    tg?.showConfirm ? tg.showConfirm(msg, res) : res(confirm(msg));
+  });
+  if (!okAsk) return;
+  $("#wBtn").disabled = true;
+  try {
+    const r = await api("/withdraw", "POST", { amount, card: $("#wCard").value, holder: $("#wHolder").value });
+    S.user.balance = r.balance; $("#wAmount").value = "";
+    showModal("✓", "So’rov yuborildi. Admin tekshirgach pul kartangizga o’tkaziladi."); haptic(); load();
+  } catch (e) { toast(e.message); haptic("error"); $("#wBtn").disabled = false; }
+};
 
 // ---------- do'stlar ----------
 function renderFriends() {
   const r = S.referral;
-  $("#refBonus").textContent = r.bonus; $("#refCount").textContent = r.count;
+  $("#refBonus").textContent = fmt(r.bonus); $("#refCount").textContent = r.count;
   $("#refEarned").textContent = fmt(r.earned); $("#refLink").value = r.link;
   const list = $("#friendList");
   list.innerHTML = r.friends.length ? "" : `<div class="empty">Hali do’st taklif qilmadingiz. Havolani ulashing!</div>`;
   r.friends.forEach((f) => list.insertAdjacentHTML("beforeend", `
     <div class="item"><div class="txt"><b>${esc(f.first_name || "Do’st")}</b><small>${f.username ? "@" + esc(f.username) : ""}</small></div>
-    <span class="reward">+${r.bonus}</span></div>`));
+    <span class="reward">+${fmt(r.bonus)}</span></div>`));
 }
 $("#shareBtn").onclick = () => {
-  const text = "🎡 Omad g’ildiragini aylantiring va ball yig’ing!";
+  const text = "🎡 Omad g’ildiragini aylantiring va pul ishlang!";
   const url = `https://t.me/share/url?url=${encodeURIComponent(S.referral.link)}&text=${encodeURIComponent(text)}`;
   tg?.openTelegramLink ? tg.openTelegramLink(url) : window.open(url, "_blank");
 };

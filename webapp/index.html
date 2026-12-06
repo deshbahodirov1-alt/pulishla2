@@ -36,12 +36,27 @@
   <section id="tab-friends" class="tab">
     <h2>Do’stlar</h2>
     <div class="invite">
-      <p>Har bir ro’yxatdan o’tgan do’st uchun <b id="refBonus">0</b> ball oling.</p>
-      <div class="stats"><div><b id="refCount">0</b><small>do’st</small></div><div><b id="refEarned">0</b><small>topilgan ball</small></div></div>
+      <p>Har bir ro’yxatdan o’tgan do’st uchun <b id="refBonus">0</b> so’m oling.</p>
+      <div class="stats"><div><b id="refCount">0</b><small>do’st</small></div><div><b id="refEarned">0</b><small>topilgan so’m</small></div></div>
       <input id="refLink" readonly>
       <div class="row"><button class="cta" id="shareBtn">Ulashish</button><button class="ghost" id="copyBtn">Nusxalash</button></div>
     </div>
     <div id="friendList" class="list"></div>
+  </section>
+
+  <section id="tab-wallet" class="tab">
+    <h2>Hamyon</h2>
+    <div class="invite">
+      <div class="stats"><div><b id="wBal">0</b><small>so’m balans</small></div><div><b id="wMin">0</b><small>minimal yechish</small></div></div>
+      <div class="bar"><i id="wBar"></i></div>
+      <small id="wNote"></small>
+      <input id="wAmount" type="number" inputmode="numeric" placeholder="Summa (so’m)">
+      <input id="wCard" inputmode="numeric" maxlength="19" placeholder="Karta raqami (Uzcard / Humo)">
+      <input id="wHolder" maxlength="60" placeholder="Karta egasi (ixtiyoriy)">
+      <button class="cta" id="wBtn" disabled>Pul yechish</button>
+    </div>
+    <h2 style="margin-top:22px">So’rovlar tarixi</h2>
+    <div id="wHist" class="list"></div>
   </section>
 </main>
 
@@ -49,10 +64,18 @@
   <button data-tab="home" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/></svg>G’ildirak</button>
   <button data-tab="tasks"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>Vazifalar</button>
   <button data-tab="friends"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6M17 4.5a3.5 3.5 0 010 7M19 14.5c1.6.8 2.6 2.6 3 5.5"/></svg>Do’stlar</button>
+  <button data-tab="wallet"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg>Hamyon</button>
 </footer>
 
 <div class="modal" id="modal"><div class="card"><div id="modalBig">0</div><p id="modalText"></p><button class="cta" id="modalOk">Yaxshi</button></div></div>
-<div class="modal" id="adModal"><div class="card"><p>Reklama ko’rsatilmoqda</p><div class="bar"><i id="adBar"></i></div><small>Tugaguncha kuting…</small></div></div>
+<div class="modal" id="adModal"><div class="card">
+  <img id="adImg" class="adimg" alt="" hidden>
+  <b id="adTitle"></b><p id="adBody"></p>
+  <button class="ghost" id="adLink" hidden>Batafsil</button>
+  <div class="bar"><i id="adBar"></i></div>
+  <button class="cta" id="adClaim" disabled>Kuting…</button>
+  <button class="ghost" id="adClose">Yopish</button>
+</div></div>
 <div class="toast" id="toast"></div>
 <script src="/static/app.js"></script>
 </body>

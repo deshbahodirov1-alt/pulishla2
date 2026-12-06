@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 
 import config
 import database as db
+import services
 
 router = Router()
 router.message.filter(F.from_user.id.in_(config.ADMIN_IDS))
@@ -29,6 +30,8 @@ def menu():
         [b(text="➕ Majburiy kanal", callback_data="adm:add:required"),
          b(text="➕ Vazifa kanali", callback_data="adm:add:task")],
         [b(text="📋 Kanallar", callback_data="adm:list"), b(text="📊 Statistika", callback_data="adm:stats")],
+        [b(text="📺 Reklama qo’shish", callback_data="adm:addad"), b(text="📺 Reklamalar", callback_data="adm:ads")],
+        [b(text="💸 Yechish so’rovlari", callback_data="adm:wd")],
         [b(text="📣 Xabar yuborish", callback_data="adm:bcast")],
     ])
 
@@ -51,7 +54,7 @@ async def stats(cq: CallbackQuery):
     await cq.message.answer(
         f"📊 <b>Statistika</b>\n\nFoydalanuvchilar: <b>{s['total']}</b>\n"
         f"Ro’yxatdan o’tgan: <b>{s['registered']}</b>\nBugun qo’shilgan: <b>{s['today']}</b>\n"
-        f"Jami ballar: <b>{s['balance']}</b>\nKanallar: <b>{s['channels']}</b>")
+        f"Jami balans: <b>{s['balance']}</b>\nKanallar: <b>{s['channels']}</b>")
     await cq.answer()
 
 
@@ -119,7 +122,7 @@ async def add_chat(m: Message, state: FSMContext, bot: Bot):
     await state.update_data(chat_id=chat.id, title=chat.title, link=link)
     if data["kind"] == "task":
         await state.set_state(AddCh.reward)
-        return await m.answer("Bu vazifa uchun necha ball berilsin? (son yuboring)")
+        return await m.answer("Bu vazifa uchun necha so’m berilsin? (son yuboring)")
     await db.add_channel(chat.id, chat.title, link, "required")
     await state.clear()
     await m.answer(f"✅ Majburiy kanal qo’shildi: <b>{html.escape(chat.title)}</b>", reply_markup=menu())
@@ -132,7 +135,7 @@ async def add_reward(m: Message, state: FSMContext):
     d = await state.get_data()
     await db.add_channel(d["chat_id"], d["title"], d["link"], "task", int(m.text))
     await state.clear()
-    await m.answer(f"✅ Vazifa kanali qo’shildi: <b>{html.escape(d['title'])}</b> (+{int(m.text)} ball)",
+    await m.answer(f"✅ Vazifa kanali qo’shildi: <b>{html.escape(d['title'])}</b> (+{int(m.text)} so’m)",
                    reply_markup=menu())
 
 
@@ -159,3 +162,140 @@ async def bcast_send(m: Message, state: FSMContext, bot: Bot):
             fail += 1
         await asyncio.sleep(0.05)
     await m.answer(f"✅ Yuborildi: {ok}\n❌ Xato: {fail}", reply_markup=menu())
+
+
+# ---------- reklamalar ----------
+class AddAd(StatesGroup):
+    title = State()
+    body = State()
+    photo = State()
+    link = State()
+    reward = State()
+    seconds = State()
+
+
+def _skip(m: Message) -> bool:
+    return (m.text or "").strip() == "/skip"
+
+
+@router.callback_query(F.data == "adm:addad")
+async def ad_start(cq: CallbackQuery, state: FSMContext):
+    await state.clear()
+    await state.set_state(AddAd.title)
+    await cq.message.answer("📺 Reklama <b>sarlavhasini</b> yuboring. Bekor qilish: /cancel")
+    await cq.answer()
+
+
+@router.message(AddAd.title)
+async def ad_title(m: Message, state: FSMContext):
+    if not m.text:
+        return await m.answer("Matn yuboring.")
+    await state.update_data(title=m.text[:80])
+    await state.set_state(AddAd.body)
+    await m.answer("Reklama <b>matnini</b> yuboring (yoki /skip).")
+
+
+@router.message(AddAd.body)
+async def ad_body(m: Message, state: FSMContext):
+    await state.update_data(body=None if _skip(m) else (m.text or "")[:500])
+    await state.set_state(AddAd.photo)
+    await m.answer("<b>Rasm</b> yuboring (yoki /skip).")
+
+
+@router.message(AddAd.photo)
+async def ad_photo(m: Message, state: FSMContext):
+    if m.photo:
+        await state.update_data(photo_id=m.photo[-1].file_id)
+    elif _skip(m):
+        await state.update_data(photo_id=None)
+    else:
+        return await m.answer("Rasm yuboring yoki /skip.")
+    await state.set_state(AddAd.link)
+    await m.answer("<b>Havola</b> yuboring (https://... yoki t.me/...), yoki /skip.")
+
+
+@router.message(AddAd.link)
+async def ad_link(m: Message, state: FSMContext):
+    link = None
+    if not _skip(m):
+        link = (m.text or "").strip()
+        if link.startswith("t.me/"):
+            link = "https://" + link
+        if not link.startswith("http"):
+            return await m.answer("Havola https:// bilan boshlanishi kerak yoki /skip.")
+    await state.update_data(link=link)
+    await state.set_state(AddAd.reward)
+    await m.answer("Har bir ko’rish uchun necha <b>so’m</b> berilsin? (son)")
+
+
+@router.message(AddAd.reward)
+async def ad_reward(m: Message, state: FSMContext):
+    if not (m.text or "").strip().isdigit():
+        return await m.answer("Faqat son yuboring.")
+    await state.update_data(reward=int(m.text))
+    await state.set_state(AddAd.seconds)
+    await m.answer("Reklama necha <b>soniya</b> ko’rsatilsin? (5 dan 60 gacha)")
+
+
+@router.message(AddAd.seconds)
+async def ad_seconds(m: Message, state: FSMContext):
+    if not (m.text or "").strip().isdigit():
+        return await m.answer("Faqat son yuboring.")
+    d = await state.get_data()
+    sec = max(5, min(60, int(m.text)))
+    aid = await db.add_ad(d["title"], d.get("body"), d.get("photo_id"), d.get("link"), d["reward"], sec)
+    await state.clear()
+    await m.answer(f"✅ Reklama #{aid} qo’shildi: <b>{html.escape(d['title'])}</b> "
+                   f"(+{services.money(d['reward'])} so’m, {sec} soniya)", reply_markup=menu())
+
+
+@router.callback_query(F.data == "adm:ads")
+async def ads_list(cq: CallbackQuery):
+    ads = await db.list_ads()
+    if not ads:
+        await cq.message.answer("Reklamalar yo’q.")
+        return await cq.answer()
+    lines, rows = [], []
+    for a in ads:
+        lines.append(f"• #{a['id']} <b>{html.escape(a['title'])}</b> — +{services.money(a['reward'])} so’m, {a['seconds']} s")
+        rows.append([InlineKeyboardButton(text=f"🗑 #{a['id']} {a['title'][:30]}", callback_data=f"adm:delad:{a['id']}")])
+    await cq.message.answer("\n".join(lines), reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+    await cq.answer()
+
+
+@router.callback_query(F.data.startswith("adm:delad:"))
+async def ad_delete(cq: CallbackQuery):
+    await db.delete_ad(int(cq.data.split(":")[2]))
+    await cq.answer("O’chirildi", show_alert=True)
+
+
+# ---------- pul yechish so'rovlari ----------
+@router.callback_query(F.data == "adm:wd")
+async def wd_list(cq: CallbackQuery):
+    rows = await db.pending_withdrawals()
+    if not rows:
+        await cq.message.answer("Kutilayotgan so’rovlar yo’q.")
+    for w in rows:
+        await cq.message.answer(services.withdraw_text(w), reply_markup=services.withdraw_kb(w["id"]))
+    await cq.answer()
+
+
+@router.callback_query(F.data.startswith("wd:"))
+async def wd_process(cq: CallbackQuery, bot: Bot):
+    _, act, wid = cq.data.split(":")
+    ok = act == "ok"
+    w = await db.process_withdrawal(int(wid), ok)
+    if not w:
+        return await cq.answer("Bu so’rov allaqachon ko’rib chiqilgan", show_alert=True)
+    mark = "✅ To’langan" if ok else "❌ Rad etilgan (pul qaytarildi)"
+    try:
+        await cq.message.edit_text(cq.message.html_text + f"\n\n<b>{mark}</b>", reply_markup=None)
+    except Exception:
+        pass
+    text = (f"✅ <b>{services.money(w['amount'])} so’m</b> kartangizga to’landi. Rahmat!" if ok else
+            f"❌ {services.money(w['amount'])} so’mlik so’rovingiz rad etildi. Mablag’ balansingizga qaytarildi.")
+    try:
+        await bot.send_message(w["user_id"], text)
+    except Exception:
+        pass
+    await cq.answer("Bajarildi")

@@ -1,4 +1,8 @@
+import html
 import logging
+
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
 import database as db
 
 log = logging.getLogger(__name__)
@@ -21,3 +25,22 @@ async def missing_channels(bot, user_id):
         if not await is_member(bot, ch["chat_id"], user_id):
             missing.append(ch)
     return missing
+
+
+def money(n) -> str:
+    return f"{int(n):,}".replace(",", " ")
+
+
+def withdraw_text(w) -> str:
+    un = f"@{w['username']}" if w["username"] else "-"
+    return (f"💸 <b>Pul yechish so’rovi #{w['id']}</b>\n\n"
+            f"👤 {html.escape(w['first_name'] or '-')} ({html.escape(un)})\n"
+            f"🆔 <code>{w['user_id']}</code>\n📱 {html.escape(w['phone'] or '-')}\n"
+            f"💰 <b>{money(w['amount'])} so’m</b>\n💳 <code>{w['card']}</code>\n"
+            f"✍️ {html.escape(w['holder'] or '-')}")
+
+
+def withdraw_kb(wid):
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ To’landi", callback_data=f"wd:ok:{wid}"),
+        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"wd:no:{wid}")]])
